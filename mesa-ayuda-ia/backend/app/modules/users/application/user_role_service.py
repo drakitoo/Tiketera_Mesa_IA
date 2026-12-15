@@ -61,6 +61,7 @@ class UserRoleService:
         role_id: int
     ) -> None:
 
+        # Buscar la asignación existente
         user_role = self.repository.get_user_role(
             user_id,
             role_id
@@ -71,6 +72,37 @@ class UserRoleService:
                 "Role assignment not found"
             )
 
+        # Consultar el rol
+        role = self.repository.get_role_by_id(
+            role_id
+        )
+
+        if not role:
+            raise ValueError(
+                "Role not found"
+            )
+
+        # Proteger la última asignación ADMIN
+        if role.name == "ADMIN":
+
+            user = self.repository.get_by_id(
+                user_id
+            )
+
+            if user and user.active:
+
+                active_admins = (
+                    self.repository.count_active_users_with_role(
+                        role_id
+                    )
+                )
+
+                if active_admins <= 1:
+                    raise ValueError(
+                        "Cannot remove the last active administrator"
+                    )
+
+        # Eliminar la asignación
         self.repository.remove_role(
             user_role
         )

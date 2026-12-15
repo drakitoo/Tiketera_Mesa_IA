@@ -115,6 +115,12 @@ class UserService:
                 "User not found"
             )
 
+        # Proteger al administrador principal
+        if user.email == "admin@helpdesk.com":
+            raise ValueError(
+                "Primary administrator cannot be deactivated"
+            )
+
         user.active = False
 
         return self.repository.save(
