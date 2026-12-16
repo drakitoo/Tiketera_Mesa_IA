@@ -49,6 +49,10 @@ from app.core.permissions import require_permission
 
 from app.modules.users.infrastructure.models import User
 
+from app.modules.auth.application.dependencies import (
+    get_current_user,
+)
+
 router = APIRouter(
     prefix="/users",
     tags=["Users"]
@@ -429,17 +433,42 @@ def deactivate_user(
 def assign_role(
     user_id: int,
     role_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
 
     repository = UserRepository(db)
 
-    service = UserRoleService(
-        repository
-    )
+    service = UserRoleService(repository)
+
+    # Consultar el rol que se desea asignar
+    role = repository.get_role_by_id(role_id)
+
+    if not role:
+        raise HTTPException(
+            status_code=404,
+            detail="Role not found"
+        )
+
+    # Comprobar privilegios para asignar ADMIN
+    if role.name == "ADMIN":
+
+        current_user_roles = repository.get_user_roles(
+            current_user.id
+        )
+
+        is_admin = any(
+            user_role.name == "ADMIN"
+            for user_role in current_user_roles
+        )
+
+        if not is_admin:
+            raise HTTPException(
+                status_code=403,
+                detail="Only administrators can assign ADMIN role"
+            )
 
     try:
-
         service.assign_role(
             user_id=user_id,
             role_id=role_id
@@ -450,7 +479,6 @@ def assign_role(
         }
 
     except ValueError as error:
-
         raise HTTPException(
             status_code=400,
             detail=str(error)
@@ -465,17 +493,42 @@ def assign_role(
 def remove_role(
     user_id: int,
     role_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
 
     repository = UserRepository(db)
 
-    service = UserRoleService(
-        repository
-    )
+    service = UserRoleService(repository)
+
+    # Consultar el rol que se desea retirar
+    role = repository.get_role_by_id(role_id)
+
+    if not role:
+        raise HTTPException(
+            status_code=404,
+            detail="Role not found"
+        )
+
+    # Comprobar privilegios para retirar ADMIN
+    if role.name == "ADMIN":
+
+        current_user_roles = repository.get_user_roles(
+            current_user.id
+        )
+
+        is_admin = any(
+            user_role.name == "ADMIN"
+            for user_role in current_user_roles
+        )
+
+        if not is_admin:
+            raise HTTPException(
+                status_code=403,
+                detail="Only administrators can remove ADMIN role"
+            )
 
     try:
-
         service.remove_role(
             user_id=user_id,
             role_id=role_id
@@ -486,6 +539,12 @@ def remove_role(
         }
 
     except ValueError as error:
+
+        if str(error) == "Cannot remove the last active administrator":
+            raise HTTPException(
+                status_code=409,
+                detail=str(error)
+            )
 
         raise HTTPException(
             status_code=404,

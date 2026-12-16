@@ -307,3 +307,45 @@ class UserRepository:
             )
             .count()
         )
+
+    def get_role_for_update(
+        self,
+        role_id: int
+    ) -> Role | None:
+
+        return (
+            self.db.query(Role)
+            .filter(
+                Role.id == role_id
+            )
+            .with_for_update()
+            .first()
+        )
+
+    def get_user_roles(
+        self,
+        user_id: int
+    ) -> list[Role]:
+
+        return (
+            self.db.query(Role)
+            .join(
+                UserRole,
+                UserRole.role_id == Role.id
+            )
+            .filter(
+                UserRole.user_id == user_id
+            )
+            .all()
+        )
+
+    def save(
+        self,
+        user: User
+    ) -> User:
+
+        self.db.commit()
+
+        self.db.refresh(user)
+
+        return user

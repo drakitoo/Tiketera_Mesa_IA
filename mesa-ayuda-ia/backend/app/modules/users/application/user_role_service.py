@@ -20,6 +20,7 @@ class UserRoleService:
         role_id: int
     ) -> UserRole:
 
+        # Verificar que el usuario existe
         user = self.repository.get_by_id(
             user_id
         )
@@ -29,7 +30,8 @@ class UserRoleService:
                 "User not found"
             )
 
-        role = self.repository.get_role_by_id(
+        # Bloquear el rol antes de modificar asignaciones
+        role = self.repository.get_role_for_update(
             role_id
         )
 
@@ -38,6 +40,7 @@ class UserRoleService:
                 "Role not found"
             )
 
+        # Evitar asignaciones duplicadas
         if self.repository.has_role(
             user_id,
             role_id
@@ -46,11 +49,13 @@ class UserRoleService:
                 "Role already assigned"
             )
 
+        # Crear la relacion usuario-rol
         user_role = UserRole(
             user_id=user_id,
             role_id=role_id
         )
 
+        # Guardar la asignacion
         return self.repository.assign_role(
             user_role
         )
@@ -61,7 +66,17 @@ class UserRoleService:
         role_id: int
     ) -> None:
 
-        # Buscar la asignación existente
+        # Bloquear el rol durante la transaccion
+        role = self.repository.get_role_for_update(
+            role_id
+        )
+
+        if not role:
+            raise ValueError(
+                "Role not found"
+            )
+
+        # Buscar la asignacion existente
         user_role = self.repository.get_user_role(
             user_id,
             role_id
@@ -72,17 +87,7 @@ class UserRoleService:
                 "Role assignment not found"
             )
 
-        # Consultar el rol
-        role = self.repository.get_role_by_id(
-            role_id
-        )
-
-        if not role:
-            raise ValueError(
-                "Role not found"
-            )
-
-        # Proteger la última asignación ADMIN
+        # Proteger la ultima asignacion ADMIN
         if role.name == "ADMIN":
 
             user = self.repository.get_by_id(
@@ -102,7 +107,7 @@ class UserRoleService:
                         "Cannot remove the last active administrator"
                     )
 
-        # Eliminar la asignación
+        # Eliminar la asignacion
         self.repository.remove_role(
             user_role
         )

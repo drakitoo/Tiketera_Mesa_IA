@@ -2,948 +2,246 @@
 
 ## Proyecto
 
-HelpDesk AI - Sistema Inteligente de Mesa de Ayuda
-
-Fecha de inicio: Diciembre 2026
-
----
-
-# Estado General
-
-Actualmente se encuentra completada toda la infraestructura base del backend.
-
-Estado:
-
-```text
-FASE 1: INFRAESTRUCTURA ✅
-FASE 2: RBAC ✅
-FASE 3: AUTH ✅
-FASE 4: USERS ✅
-FASE 5: ROLES ✅
-FASE 6: PERMISSIONS ✅
-FASE 7: USER_ROLES ✅
-FASE 8: TICKETS ⏳
-```
+**HelpDesk AI - Sistema Inteligente de Mesa de Ayuda**  
+**Inicio:** Diciembre de 2026  
+**Estado documentado:** después de la auditoría RBAC y la ejecución de 18 pruebas automatizadas aprobadas, antes de iniciar Tickets.
 
 ---
 
-# Arquitectura Implementada
+## 1. Estado general
 
-## Tecnologías
+| Componente | Estado |
+|---|---|
+| FastAPI, PostgreSQL, SQLAlchemy, Alembic | ✅ Base implementada |
+| Tablas RBAC (`users`, `roles`, `permissions`, `user_roles`, `role_permissions`) | ✅ Creadas |
+| Auth JWT básico (`login`, `me`, `health`) | ✅ Funcional |
+| CRUD principal Users | ✅ Funcional |
+| Roles y Permissions: crear/listar | ✅ Funcional |
+| UserRoles y RolePermissions: asignar/retirar | ✅ Funcional |
+| Permisos iniciales | ✅ 21 registrados y asociados a ADMIN |
+| Autorización RBAC de Users | ✅ 14 rutas auditadas |
+| Protección de administrador principal y último ADMIN | ✅ Reglas implementadas y pruebas unitarias |
+| Restricciones de asignación y retirada de ADMIN | ✅ Pruebas unitarias de la capa HTTP |
+| JWT de cuenta desactivada | ✅ Prueba HTTP con rechazo 401 y reactivación |
+| Bloqueo `FOR UPDATE` | ✅ Prueba con dos sesiones; segunda esperó 4,06 s |
+| Suite automatizada | ✅ 18 pruebas aprobadas |
+| Tickets, Dashboard, IA, Knowledge, WhatsApp | ⏳ Pendientes |
+
+**Alcance:** backend funcional para que otro desarrollador empiece login y administración de usuarios/roles/permisos. No está listo para producción; faltan pruebas integrales y endurecimiento de seguridad.
+
+---
+
+## 2. Tecnologías
 
 - Python 3.13.17
-- FastAPI
+- FastAPI, Swagger/OpenAPI y Uvicorn
 - PostgreSQL
-- SQLAlchemy 2
-- Alembic
+- SQLAlchemy 2 y Alembic
 - Pydantic
-- Passlib (bcrypt)
-- Python-JOSE (JWT)
+- Passlib/bcrypt
+- Python-JOSE/JWT HS256 y HTTPBearer
+- pytest 9.2.0
 
----
-
-# Estructura del Proyecto
-
-```text
-app/
-│
-├── core/
-│   ├── config.py
-│   └── security.py
-│
-├── database/
-│   ├── base.py
-│   ├── models.py
-│   ├── session.py
-│   ├── dependencies.py
-│   └── migrations/
-│
-├── modules/
-│   ├── auth/
-│   ├── users/
-│   ├── tickets/
-│   ├── dashboard/
-│   ├── ai/
-│   ├── knowledge/
-│   └── whatsapp/
-│
-└── main.py
-```
-
----
-
-# Base de Datos
-
-## PostgreSQL
-
-Base creada:
+## 3. Arquitectura y archivos trabajados
 
 ```text
-helpdesk
+backend/
+├── app/
+│   ├── core/
+│   │   ├── config.py
+│   │   ├── security.py
+│   │   └── permissions.py
+│   ├── database/
+│   │   ├── base.py
+│   │   ├── models.py
+│   │   ├── session.py
+│   │   ├── dependencies.py
+│   │   └── migrations/
+│   ├── modules/
+│   │   ├── auth/
+│   │   │   ├── application/dependencies.py
+│   │   │   └── presentation/router.py
+│   │   ├── users/
+│   │   │   ├── application/
+│   │   │   │   ├── user_service.py
+│   │   │   │   ├── role_service.py
+│   │   │   │   ├── permission_service.py
+│   │   │   │   ├── user_role_service.py
+│   │   │   │   └── role_permission_service.py
+│   │   │   ├── infrastructure/
+│   │   │   │   ├── models.py
+│   │   │   │   └── repository.py
+│   │   │   └── presentation/
+│   │   │       ├── router.py
+│   │   │       └── schemas.py
+│   │   ├── tickets/
+│   │   ├── dashboard/
+│   │   ├── ai/
+│   │   ├── knowledge/
+│   │   └── whatsapp/
+│   └── main.py
+├── scripts/
+│   ├── seed_permissions.py
+│   ├── seed_admin_permissions.py
+│   ├── audit_rbac.py
+│   ├── test_role_lock.py
+│   └── test_concurrent_role_lock.py
+└── tests/
+    ├── test_user_role_service.py
+    ├── test_user_service.py
+    ├── test_auth_dependencies.py
+    └── test_privileged_role_assignment.py
 ```
 
-Conexión configurada mediante:
+Estructura resumida de archivos confirmados o trabajados en el chat; no sustituye un listado real del repositorio. Se mantiene la separación `application` / `infrastructure` / `presentation` y, cuando corresponde, `domain`.
 
-```env
-DATABASE_URL
-```
+## 4. PostgreSQL y migraciones
 
----
+- Base: `helpdesk`; conexión mediante `DATABASE_URL`.
+- `SessionLocal` usa `autocommit=False`, `autoflush=False`.
+- `get_db()` abre y cierra sesiones; ahora incluye `rollback()` explícito en excepciones.
+- Última migración **comprobada en la conversación**: `baf82899b0a0 (head)`.
+- Tablas creadas: `users`, `roles`, `permissions`, `user_roles`, `role_permissions`.
+- Relaciones N:M: Users ↔ Roles y Roles ↔ Permissions.
+- Modelo User: `id`, `first_name`, `last_name`, `email`, `password_hash`, `active`, `created_at`, `updated_at`.
+- Modelo Role: `id`, `name`, `description`, `created_at`, `updated_at`.
+- Modelo Permission: `id`, `code`, `description`, `created_at`, `updated_at`.
 
-# SQLAlchemy
+### Catálogo de permisos
 
-Configurado:
-
-- Engine
-- SessionLocal
-- Dependency Injection para FastAPI
-
-Archivos:
+`seed_permissions.py` informó `Created: 20`, `Already existing: 1`; pgAdmin confirmó 21 permisos. `seed_admin_permissions.py` asignó los 21 al rol `ADMIN`.
 
 ```text
-database/session.py
-database/dependencies.py
-database/base.py
+USER_CREATE USER_READ USER_UPDATE USER_DELETE
+ROLE_CREATE ROLE_READ ROLE_UPDATE ROLE_DELETE
+PERMISSION_CREATE PERMISSION_READ PERMISSION_UPDATE PERMISSION_DELETE
+TICKET_CREATE TICKET_READ TICKET_UPDATE TICKET_ASSIGN TICKET_CLOSE
+COMMENT_CREATE COMMENT_READ
+HISTORY_READ DASHBOARD_READ
 ```
 
----
+Administrador inicial: `admin@helpdesk.com` (usuario ID 1), rol `ADMIN` (ID 2), con 21 permisos. La cuenta se verificó activa. **No conservar credenciales de desarrollo en documentación compartida.**
 
-# Alembic
+## 5. Auth y autorización
 
-Inicializado correctamente.
+Funciones: `hash_password()`, `verify_password()`, `create_access_token()`, `decode_access_token()`, `get_current_user()`, `require_permission()`.
 
-Migración actual:
+- `get_current_user()` verifica JWT, `sub`, existencia y estado `active` en PostgreSQL.
+- `require_permission(codigo)` consulta permisos efectivos a través de `user_roles` y `role_permissions` y devuelve 403 si falta el permiso.
+- Sin JWT: 401; con permiso: operación autorizada; con JWT válido sin permiso: 403.
+- Prueba real: JWT de `prueba.admin@example.com` fue aceptado antes de desactivar, rechazado con **401 `User account is disabled`** después y el usuario fue reactivado.
+- No hay evidencia de refresh/logout/revocación de tokens implementados. JWT rechazado por usuario desactivado no equivale a revocación criptográfica.
+
+## 6. Endpoints disponibles
+
+### Auth (3)
+
+| Método | Ruta | Propósito |
+|---|---|---|
+| GET | `/auth/health` | Salud del módulo |
+| POST | `/auth/login` | Login con email y password, devuelve JWT |
+| GET | `/auth/me` | Datos del usuario autenticado |
+
+### Users/RBAC (14)
+
+| Método | Ruta | Permiso |
+|---|---|---|
+| POST | `/users` | `USER_CREATE` |
+| GET | `/users` | `USER_READ` |
+| GET | `/users/{user_id}` | `USER_READ` |
+| PUT | `/users/{user_id}` | `USER_UPDATE` |
+| PATCH | `/users/{user_id}/activate` | `USER_UPDATE` |
+| PATCH | `/users/{user_id}/deactivate` | `USER_DELETE` |
+| POST | `/users/roles` | `ROLE_CREATE` |
+| GET | `/users/roles` | `ROLE_READ` |
+| POST | `/users/permissions` | `PERMISSION_CREATE` |
+| GET | `/users/permissions` | `PERMISSION_READ` |
+| POST | `/users/{user_id}/roles/{role_id}` | `ROLE_UPDATE` |
+| DELETE | `/users/{user_id}/roles/{role_id}` | `ROLE_UPDATE` |
+| POST | `/users/roles/{role_id}/permissions/{permission_id}` | `PERMISSION_UPDATE` |
+| DELETE | `/users/roles/{role_id}/permissions/{permission_id}` | `PERMISSION_UPDATE` |
+
+**Total: 17 endpoints principales (3 + 14).** No incluye rutas auxiliares ni endpoints de Tickets pendientes.
+
+## 7. Reglas y mejoras de seguridad
+
+- Se corrigió un `POST /users` duplicado que permitía crear usuarios sin JWT.
+- Se corrigió la falta de RBAC en `PATCH /users/{user_id}/deactivate`.
+- Se corrigió un doble decorador en `DELETE /users/{user_id}/roles/{role_id}`.
+- Se restauró `UserRepository.save()` utilizado por activación/desactivación.
+- No se permite desactivar `admin@helpdesk.com`.
+- No se permite retirar la última asignación ADMIN activa ni desactivar al último administrador activo según reglas de servicio.
+- Asignar o retirar el rol ADMIN requiere `ROLE_UPDATE` y pertenecer al rol `ADMIN` (regla adicional en router).
+- `UserRoleService.assign_role()` y `remove_role()` usan `get_role_for_update()` para coordinar cambios sobre el mismo rol.
+- Se probó SQL `SELECT ... FOR UPDATE` y bloqueo real entre dos sesiones: segunda esperó **4,06 segundos** hasta `ROLLBACK` de la primera.
+- El protocolo concurrente aún debe revisarse de extremo a extremo para operaciones cruzadas y despliegue productivo.
+
+## 8. Pruebas y auditoría
+
+Última ejecución compartida:
 
 ```text
-baf82899b0a0
+python -m pytest tests/ -v
+18 passed in 0.69s
+
+python -m scripts.audit_rbac
+Total endpoints: 14
+Duplicate routes: []
 ```
 
-Estado:
+Desglose:
+
+| Archivo | Pruebas |
+|---|---:|
+| `test_user_role_service.py` | 6 |
+| `test_user_service.py` | 4 |
+| `test_auth_dependencies.py` | 4 |
+| `test_privileged_role_assignment.py` | 4 |
+| **Total** | **18** |
+
+Auditoría: 14 rutas, cada una con `permission_checker` y código requerido correcto. Las pruebas de endpoints de privilegios usan mocks, por lo que no equivalen a una suite HTTP de integración completa.
+
+## 9. Preparación para frontend
+
+**Ya se puede desarrollar** login, sesión, perfil y pantallas administrativas para usuarios, roles y permisos. **No están disponibles** APIs de Tickets, Dashboard, IA, Knowledge ni WhatsApp.
+
+Recomendaciones para el traspaso:
+
+1. Compartir código mediante repositorio privado y un `.env.example` sin secretos.
+2. Ejecutar el backend con su base PostgreSQL y migraciones; no compartir contraseñas ni `SECRET_KEY` real.
+3. Compartir Swagger `/docs` y OpenAPI `/openapi.json` del backend ejecutado para confirmar esquemas y códigos exactos.
+4. Verificar CORS si frontend web y backend usan orígenes distintos; configurar orígenes permitidos explícitos.
+5. Acordar la URL del backend accesible desde el equipo del frontend; `127.0.0.1` solo apunta al propio equipo.
+6. Mantener el frontend desacoplado del módulo Tickets hasta disponer de sus endpoints.
+
+Consultar el documento complementario `FRONTEND_API_GUIDE.md`.
+
+## 10. Pendientes y siguiente sprint
+
+### Antes de producción
+
+- Pruebas HTTP de integración para operaciones privilegiadas y casos de error.
+- Política centralizada de autorización privilegiada, no solo en routers.
+- Endurecimiento transaccional ante operaciones administrativas simultáneas.
+- Gestión de excepciones consistente (`401`, `403`, `404`, `409`).
+- Gestión segura de tokens, logout/refresh si se mantienen en el alcance, secretos y CORS.
+- Revisión de cuentas y datos de prueba.
+
+### Próximo módulo: Tickets
+
+Revisar `DATABASE_DESIGN.md` y luego avanzar por etapas:
 
 ```text
-head
-```
-
-Comando verificado:
-
-```bash
-alembic current
-```
-
-Resultado:
-
-```text
-baf82899b0a0 (head)
-```
-
----
-
-# RBAC Implementado
-
-## Tablas creadas
-
-```text
-users
-roles
-permissions
-user_roles
-role_permissions
-```
-
----
-
-# Modelo User
-
-Campos:
-
-- id
-- first_name
-- last_name
-- email
-- password_hash
-- active
-- created_at
-- updated_at
-
----
-
-# Modelo Role
-
-Campos:
-
-- id
-- name
-- description
-- created_at
-- updated_at
-
----
-
-# Modelo Permission
-
-Campos:
-
-- id
-- code
-- description
-- created_at
-- updated_at
-
----
-
-# Relaciones
-
-## user_roles
-
-Relación N:M
-
-```text
-users ↔ roles
-```
-
----
-
-## role_permissions
-
-Relación N:M
-
-```text
-roles ↔ permissions
-```
-
----
-
-# Seguridad
-
-## Password Hashing
-
-Implementado mediante:
-
-```python
-bcrypt
-```
-
-Funciones:
-
-```python
-hash_password()
-verify_password()
-```
-
-Probadas correctamente.
-
----
-
-## JWT
-
-Implementado:
-
-```python
-create_access_token()
-decode_access_token()
-```
-
-Algoritmo:
-
-```text
-HS256
-```
-
-Configuración:
-
-```env
-SECRET_KEY
-ACCESS_TOKEN_EXPIRE_MINUTES
-```
-
----
-
-# Usuario Administrador
-
-Usuario creado exitosamente.
-
-Email:
-
-```text
-admin@helpdesk.com
-```
-
-Estado:
-
-```text
-activo
-```
-
-Contraseña inicial:
-
-```text
-Admin123456
-```
-
-NOTA:
-
-Cambiar en ambiente productivo.
-
----
-
-# Auth Module
-
-Estado:
-
-✅ COMPLETADO MVP
-
-## Schemas
-
-Implementados:
-
-```python
-LoginRequest
-TokenResponse
-CurrentUserResponse
-```
-
----
-
-## Repository
-
-Implementado:
-
-```python
-UserRepository
-```
-
-Métodos:
-
-```python
-get_by_email()
-get_by_id()
-get_all()
-
-create_user()
-update_user()
-save()
-
-email_exists()
-
-create_role()
-get_all_roles()
-role_exists()
-get_role_by_id()
-
-create_permission()
-get_all_permissions()
-permission_exists()
-
-assign_role()
-remove_role()
-
-has_role()
-get_user_role()
-```
-
----
-
-## Services
-
-Implementados:
-
-```python
-AuthService
-UserService
-RoleService
-PermissionService
-UserRoleService
-```
-
-### AuthService
-
-```python
-login()
-```
-
-Valida:
-
-- Usuario existente
-- Usuario activo
-- Password correcta
-- Generación JWT
-
-### UserService
-
-```python
-create_user()
-get_all_users()
-get_user_by_id()
-update_user()
-activate_user()
-deactivate_user()
-```
-
-### RoleService
-
-```python
-create_role()
-get_all_roles()
-```
-
-### PermissionService
-
-```python
-create_permission()
-get_all_permissions()
-```
-
-### UserRoleService
-
-```python
-assign_role()
-remove_role()
-```
-
----
-
-## Router
-
-### Health
-
-```http
-GET /auth/health
-```
-
-Estado:
-
-✅ Funcional
-
----
-
-### Login
-
-```http
-POST /auth/login
-```
-
-Estado:
-
-✅ Funcional
-
-Payload:
-
-```json
-{
-  "email": "admin@helpdesk.com",
-  "password": "Admin123456"
-}
-```
-
-Respuesta:
-
-```json
-{
-  "access_token": "JWT",
-  "token_type": "bearer"
-}
-```
-
-Probado exitosamente desde Swagger.
-
----
-
-### Current User
-
-```http
-GET /auth/me
-```
-
-Estado:
-
-✅ Funcional
-
-Requiere:
-
-```text
-JWT válido
-```
-
-Respuesta:
-
-```json
-{
-  "id": 1,
-  "first_name": "System",
-  "last_name": "Administrator",
-  "email": "admin@helpdesk.com"
-}
-```
-
-Probado exitosamente utilizando Bearer Token desde Swagger.
-
----
-
-### Dependencias Implementadas
-
-```python
-get_current_user()
-decode_access_token()
-```
-
-Estado:
-
-✅ Funcional
-
-Permiten proteger endpoints mediante JWT.
-
----
-
-# Users Module
-
-Estado:
-
-✅ CRUD COMPLETADO
-
-## Endpoints Implementados
-
-### Crear Usuario
-
-```http
-POST /users
-```
-
-Estado:
-
-✅ Funcional
-
-Validaciones:
-
-✅ Email único
-
-✅ Hash automático de contraseña
-
----
-
-### Listar Usuarios
-
-```http
-GET /users
-```
-
-Estado:
-
-✅ Funcional
-
-Retorna todos los usuarios registrados.
-
----
-
-### Obtener Usuario
-
-```http
-GET /users/{id}
-```
-
-Estado:
-
-✅ Funcional
-
-Pruebas realizadas:
-
-✅ Usuario existente
-
-✅ Usuario inexistente
-
-Respuesta:
-
-```json
-{
-  "detail": "User not found"
-}
-```
-
----
-
-### Actualizar Usuario
-
-```http
-PUT /users/{id}
-```
-
-Estado:
-
-✅ Funcional
-
-Prueba realizada:
-
-```json
-{
-  "first_name": "Julian Modificado",
-  "last_name": "Zuñiga Actualizado"
-}
-```
-
-Resultado:
-
-✅ Actualización persistida correctamente en PostgreSQL.
-
----
-
-### Activar Usuario
-
-```http
-PATCH /users/{id}/activate
-```
-
-Estado:
-
-✅ Funcional
-
----
-
-### Desactivar Usuario
-
-```http
-PATCH /users/{id}/deactivate
-```
-
-Estado:
-
-✅ Funcional
-
----
-
-# Roles Module
-
-Estado:
-
-✅ COMPLETADO MVP
-
-### Crear Rol
-
-```http
-POST /users/roles
-```
-
-Estado:
-
-✅ Funcional
-
-Prueba realizada:
-
-```json
-{
-  "name": "SUPERVISOR",
-  "description": "Supervisor del área"
-}
-```
-
-Resultado:
-
-✅ Rol creado correctamente.
-
----
-
-### Listar Roles
-
-```http
-GET /users/roles
-```
-
-Estado:
-
-✅ Funcional
-
-Resultado verificado en Swagger.
-
----
-
-# Permissions Module
-
-Estado:
-
-✅ COMPLETADO MVP
-
-### Crear Permission
-
-```http
-POST /users/permissions
-```
-
-Estado:
-
-✅ Funcional
-
-Prueba realizada:
-
-```json
-{
-  "code": "TICKET_CREATE",
-  "description": "Crear tickets"
-}
-```
-
-Resultado:
-
-✅ Permission creada correctamente.
-
----
-
-### Listar Permissions
-
-```http
-GET /users/permissions
-```
-
-Estado:
-
-✅ Funcional
-
-Resultado verificado en Swagger.
-
----
-
-# UserRoles Module
-
-Estado:
-
-✅ COMPLETADO MVP
-
-### Asignar Rol a Usuario
-
-```http
-POST /users/{user_id}/roles/{role_id}
-```
-
-Prueba realizada:
-
-```http
-POST /users/2/roles/1
-```
-
-Resultado:
-
-```json
-{
-  "message": "Role assigned successfully"
-}
-```
-
-Estado:
-
-✅ Funcional
-
----
-
-### Remover Rol de Usuario
-
-```http
-DELETE /users/{user_id}/roles/{role_id}
-```
-
-Prueba realizada:
-
-```http
-DELETE /users/2/roles/1
-```
-
-Resultado:
-
-```json
-{
-  "message": "Role removed successfully"
-}
-```
-
-Estado:
-
-✅ Funcional
-
----
-
-# Pruebas Realizadas
-
-## Infraestructura
-
-✅ FastAPI
-
-✅ PostgreSQL
-
-✅ SQLAlchemy
-
-✅ Alembic
-
----
-
-## Seguridad
-
-✅ bcrypt
-
-✅ JWT Encode
-
-✅ JWT Decode
-
-✅ Login
-
-✅ Current User
-
-✅ HTTPBearer
-
-✅ JWT Authentication
-
----
-
-## Base de Datos
-
-✅ Migraciones
-
-✅ Inserción Usuario Admin
-
-✅ Consulta Usuario
-
-✅ Creación de Usuarios
-
-✅ Actualización de Usuarios
-
-✅ Activación de Usuarios
-
-✅ Desactivación de Usuarios
-
-✅ Creación de Roles
-
-✅ Consulta de Roles
-
-✅ Creación de Permissions
-
-✅ Consulta de Permissions
-
-✅ Asignación de Roles
-
-✅ Remoción de Roles
-
----
-
-# Cobertura Funcional Actual
-
-Completado:
-
-```text
-✅ Infraestructura
-✅ Base de Datos
-✅ Alembic
-✅ RBAC
-✅ Auth
-✅ CRUD Users
-✅ Roles
-✅ Permissions
-✅ UserRoles
-```
-
-Pendiente:
-
-```text
-⬜ RolePermissions
-
-⬜ Ticket Status
-⬜ Ticket Priorities
-⬜ Categories
-⬜ Tickets
-⬜ Comments
-⬜ History
-
-⬜ Dashboard
-
-⬜ AI
-⬜ Knowledge Base
-⬜ WhatsApp
-```
-
----
-
-# Pendientes Inmediatos
-
-## RolePermissions
-
-- Asignar permisos a roles
-- Remover permisos de roles
-
----
-
-## Tickets
-
-- ticket_statuses
-- ticket_priorities
-- categories
-- tickets
-- comments
-- history
-
----
-
-## Dashboard
-
-- Estadísticas básicas
-- Tickets por estado
-- Tickets por prioridad
-
----
-
-# Próximo Sprint
-
-Implementar:
-
-```text
-RolePermissions
-
 ticket_statuses
 ticket_priorities
 categories
-
 tickets
 ticket_comments
 ticket_history
 ```
 
-Objetivo:
-
-```text
-Completar RBAC e iniciar el núcleo principal del negocio mediante el módulo Tickets.
-```
+Después: Dashboard, IA, Knowledge Base y WhatsApp.
 
 ---
 
-# Estado Actual del Backend
-
-```text
-✅ Infraestructura        100%
-✅ Base de Datos         100%
-✅ Alembic               100%
-✅ Auth                  100%
-✅ Users                 100%
-✅ Roles                 100%
-✅ Permissions           100%
-✅ UserRoles             100%
-
-⏳ RolePermissions       Pendiente
-⏳ Tickets               Pendiente
-⏳ Dashboard             Pendiente
-⏳ IA                    Pendiente
-⏳ Knowledge Base        Pendiente
-⏳ WhatsApp              Pendiente
-```
-
-## Resumen Ejecutivo
-
-Actualmente el backend dispone de:
-
-```text
-✅ 3 endpoints Auth
-✅ 6 endpoints Users
-✅ 2 endpoints Roles
-✅ 2 endpoints Permissions
-✅ 2 endpoints UserRoles
-```
-
-Total implementado:
-
-```text
-15 endpoints funcionales
-```
-
-Toda la infraestructura, autenticación, usuarios, roles, permisos y asignación de roles ya está implementada, probada desde Swagger y funcionando correctamente sobre PostgreSQL.
+**Resumen:** Base de backend y RBAC operativa, 17 endpoints principales, 21 permisos y 18 pruebas automatizadas aprobadas. El frontend puede comenzar por Auth y administración. El núcleo Tickets permanece pendiente.
