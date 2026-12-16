@@ -41,58 +41,34 @@ from app.modules.users.presentation.schemas import (
 from app.modules.users.application.user_role_service import (
     UserRoleService,
 )
+from app.modules.users.application.role_permission_service import (
+    RolePermissionService,
+)
+
+from app.core.permissions import require_permission
+
+from app.modules.users.infrastructure.models import User
+
+from app.modules.auth.application.dependencies import (
+    get_current_user,
+)
+
 router = APIRouter(
     prefix="/users",
     tags=["Users"]
 )
 
-
 @router.post(
     "",
-    response_model=UserResponse
+    response_model=UserResponse,
+    status_code=201
 )
 def create_user(
     request: CreateUserRequest,
-    db: Session = Depends(get_db)
-):
-
-    repository = UserRepository(db)
-
-    service = UserService(
-        repository
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_permission("USER_CREATE")
     )
-
-    try:
-
-        user = service.create_user(
-            first_name=request.first_name,
-            last_name=request.last_name,
-            email=request.email,
-            password=request.password
-        )
-
-        return UserResponse(
-            id=user.id,
-            first_name=user.first_name,
-            last_name=user.last_name,
-            email=user.email,
-            active=user.active
-        )
-
-    except ValueError as error:
-
-        raise HTTPException(
-            status_code=400,
-            detail=str(error)
-        )
-
-@router.post(
-    "",
-    response_model=UserResponse
-)
-def create_user(
-    request: CreateUserRequest,
-    db: Session = Depends(get_db)
 ):
 
     repository = UserRepository(db)
@@ -131,7 +107,10 @@ def create_user(
     response_model=list[UserResponse]
 )
 def get_users(
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_permission("USER_READ")
+    )
 ):
 
     repository = UserRepository(db)
@@ -155,7 +134,10 @@ def get_users(
 
 @router.post(
     "/roles",
-    response_model=RoleResponse
+    response_model=RoleResponse,
+    dependencies=[
+        Depends(require_permission("ROLE_CREATE"))
+    ]
 )
 def create_role(
     request: CreateRoleRequest,
@@ -190,7 +172,10 @@ def create_role(
 
 @router.get(
     "/roles",
-    response_model=list[RoleResponse]
+    response_model=list[RoleResponse],
+    dependencies=[
+        Depends(require_permission("ROLE_READ"))
+    ]
 )
 def get_roles(
     db: Session = Depends(get_db)
@@ -215,7 +200,10 @@ def get_roles(
 
 @router.post(
     "/permissions",
-    response_model=PermissionResponse
+    response_model=PermissionResponse,
+    dependencies=[
+        Depends(require_permission("PERMISSION_CREATE"))
+    ]
 )
 def create_permission(
     request: CreatePermissionRequest,
@@ -251,7 +239,10 @@ def create_permission(
 
 @router.get(
     "/permissions",
-    response_model=list[PermissionResponse]
+    response_model=list[PermissionResponse],
+    dependencies=[
+        Depends(require_permission("PERMISSION_READ"))
+    ]
 )
 def get_permissions(
     db: Session = Depends(get_db)
@@ -281,7 +272,10 @@ def get_permissions(
 )
 def get_user(
     user_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_permission("USER_READ")
+    )
 ):
 
     repository = UserRepository(db)
@@ -316,7 +310,10 @@ def get_user(
 def update_user(
     user_id: int,
     request: UpdateUserRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_permission("USER_UPDATE")
+    )
 ):
 
     repository = UserRepository(db)
@@ -354,8 +351,12 @@ def update_user(
 )
 def activate_user(
     user_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_permission("USER_UPDATE")
+    )
 ):
+
 
     repository = UserRepository(db)
 
@@ -386,7 +387,10 @@ def activate_user(
 
 @router.patch(
     "/{user_id}/deactivate",
-    response_model=UserResponse
+    response_model=UserResponse,
+    dependencies=[
+        Depends(require_permission("USER_DELETE"))
+    ]
 )
 def deactivate_user(
     user_id: int,
@@ -421,22 +425,50 @@ def deactivate_user(
         )
 
 @router.post(
-    "/{user_id}/roles/{role_id}"
+    "/{user_id}/roles/{role_id}",
+    dependencies=[
+        Depends(require_permission("ROLE_UPDATE"))
+    ]
 )
 def assign_role(
     user_id: int,
     role_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
 
     repository = UserRepository(db)
 
-    service = UserRoleService(
-        repository
-    )
+    service = UserRoleService(repository)
+
+    # Consultar el rol que se desea asignar
+    role = repository.get_role_by_id(role_id)
+
+    if not role:
+        raise HTTPException(
+            status_code=404,
+            detail="Role not found"
+        )
+
+    # Comprobar privilegios para asignar ADMIN
+    if role.name == "ADMIN":
+
+        current_user_roles = repository.get_user_roles(
+            current_user.id
+        )
+
+        is_admin = any(
+            user_role.name == "ADMIN"
+            for user_role in current_user_roles
+        )
+
+        if not is_admin:
+            raise HTTPException(
+                status_code=403,
+                detail="Only administrators can assign ADMIN role"
+            )
 
     try:
-
         service.assign_role(
             user_id=user_id,
             role_id=role_id
@@ -447,29 +479,56 @@ def assign_role(
         }
 
     except ValueError as error:
-
         raise HTTPException(
             status_code=400,
             detail=str(error)
         )
 
 @router.delete(
-    "/{user_id}/roles/{role_id}"
+    "/{user_id}/roles/{role_id}",
+    dependencies=[
+        Depends(require_permission("ROLE_UPDATE"))
+    ]
 )
 def remove_role(
     user_id: int,
     role_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
 
     repository = UserRepository(db)
 
-    service = UserRoleService(
-        repository
-    )
+    service = UserRoleService(repository)
+
+    # Consultar el rol que se desea retirar
+    role = repository.get_role_by_id(role_id)
+
+    if not role:
+        raise HTTPException(
+            status_code=404,
+            detail="Role not found"
+        )
+
+    # Comprobar privilegios para retirar ADMIN
+    if role.name == "ADMIN":
+
+        current_user_roles = repository.get_user_roles(
+            current_user.id
+        )
+
+        is_admin = any(
+            user_role.name == "ADMIN"
+            for user_role in current_user_roles
+        )
+
+        if not is_admin:
+            raise HTTPException(
+                status_code=403,
+                detail="Only administrators can remove ADMIN role"
+            )
 
     try:
-
         service.remove_role(
             user_id=user_id,
             role_id=role_id
@@ -477,6 +536,85 @@ def remove_role(
 
         return {
             "message": "Role removed successfully"
+        }
+
+    except ValueError as error:
+
+        if str(error) == "Cannot remove the last active administrator":
+            raise HTTPException(
+                status_code=409,
+                detail=str(error)
+            )
+
+        raise HTTPException(
+            status_code=404,
+            detail=str(error)
+        )
+
+@router.post(
+    "/roles/{role_id}/permissions/{permission_id}",
+    status_code=201,
+    dependencies=[
+        Depends(require_permission("PERMISSION_UPDATE"))
+    ]
+)
+def assign_permission_to_role(
+    role_id: int,
+    permission_id: int,
+    db: Session = Depends(get_db)
+):
+
+    repository = UserRepository(db)
+
+    service = RolePermissionService(
+        repository
+    )
+
+    try:
+
+        service.assign_permission(
+            role_id=role_id,
+            permission_id=permission_id
+        )
+
+        return {
+            "message": "Permission assigned to role successfully"
+        }
+
+    except ValueError as error:
+
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
+
+@router.delete(
+    "/roles/{role_id}/permissions/{permission_id}",
+    dependencies=[
+        Depends(require_permission("PERMISSION_UPDATE"))
+    ]
+)
+def remove_permission_from_role(
+    role_id: int,
+    permission_id: int,
+    db: Session = Depends(get_db)
+):
+
+    repository = UserRepository(db)
+
+    service = RolePermissionService(
+        repository
+    )
+
+    try:
+
+        service.remove_permission(
+            role_id=role_id,
+            permission_id=permission_id
+        )
+
+        return {
+            "message": "Permission removed from role successfully"
         }
 
     except ValueError as error:

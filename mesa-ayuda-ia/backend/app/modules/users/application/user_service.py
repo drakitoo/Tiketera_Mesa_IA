@@ -106,6 +106,7 @@ class UserService:
         user_id: int
     ) -> User:
 
+        # Buscar usuario
         user = self.repository.get_by_id(
             user_id
         )
@@ -115,8 +116,55 @@ class UserService:
                 "User not found"
             )
 
+        # Proteger administrador principal
+        if user.email == "admin@helpdesk.com":
+            raise ValueError(
+                "Primary administrator cannot be deactivated"
+            )
+
+        # Obtener roles del usuario
+        roles = self.repository.get_user_roles(
+            user_id
+        )
+
+        # Identificar rol ADMIN
+        admin_role = next(
+            (
+                role
+                for role in roles
+                if role.name == "ADMIN"
+            ),
+            None
+        )
+
+        if admin_role and user.active:
+
+            # Bloquear rol ADMIN
+            locked_role = self.repository.get_role_for_update(
+                admin_role.id
+            )
+
+            if not locked_role:
+                raise ValueError(
+                    "Role not found"
+                )
+
+            # Contar administradores activos
+            active_admins = (
+                self.repository.count_active_users_with_role(
+                    admin_role.id
+                )
+            )
+
+            if active_admins <= 1:
+                raise ValueError(
+                    "Cannot deactivate the last active administrator"
+                )
+
+        # Desactivar usuario
         user.active = False
 
+        # Guardar cambios
         return self.repository.save(
             user
         )
