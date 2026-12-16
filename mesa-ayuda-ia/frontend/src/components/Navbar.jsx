@@ -1,11 +1,22 @@
 import { useEffect, useState } from "react";
-import { Bell, ChevronDown, Moon, Search, Sun } from "lucide-react";
+import { ChevronDown, Moon, Sun } from "lucide-react";
 import { useLocation } from "react-router-dom";
 import { applyTheme, getTheme } from "../services/theme";
+import renafipseLogoMayor from "../assets/renafipse_logo_mayor.png";
 
 export default function Navbar() {
   const { pathname } = useLocation();
-  const isPrototype = pathname.startsWith("/prototipo");
+  const pageTitles = {
+    "/": "Dashboard",
+    "/dashboard": "Dashboard",
+    "/tickets": "Gestión de tickets",
+    "/prototipo": "Gestión de tickets",
+    "/base-conocimientos": "Base de conocimientos",
+    "/usuarios": "Usuarios",
+    "/reportes": "Reportes",
+    "/configuracion": "Configuración",
+  };
+  const title = pageTitles[pathname] || "Dashboard";
   const [theme, setTheme] = useState(getTheme);
 
   useEffect(() => {
@@ -16,16 +27,14 @@ export default function Navbar() {
 
   return (
     <header className="topbar">
-      <div className="topbar-title">
-        <span className="eyebrow">ESPACIO DE TRABAJO</span>
-        <h1>{isPrototype ? "Prototipo de validación" : "Dashboard"}</h1>
+      <div className="topbar-brand">
+        <img className="topbar-logo" src={renafipseLogoMayor} alt="Logotipo de RENAFIPSE" />
+        <div className="topbar-title">
+          <span className="eyebrow">ESPACIO DE TRABAJO</span>
+          <h1>{title}</h1>
+        </div>
       </div>
       <div className="topbar-actions">
-        <div className="search-box">
-          <Search size={17} />
-          <input aria-label="Buscar" placeholder="Buscar..." disabled />
-          <kbd>⌘ K</kbd>
-        </div>
         <button
           type="button"
           className="theme-toggle"
@@ -37,10 +46,6 @@ export default function Navbar() {
           {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
           <span>{themeLabel}</span>
         </button>
-        <div className="icon-button notification-button" aria-hidden="true">
-          <Bell size={19} />
-          <span className="notification-dot" />
-        </div>
         <div className="user-profile">
           <div className="avatar">AD</div>
           <div className="user-details"><strong>Administrador</strong><span>Administrador</span></div>

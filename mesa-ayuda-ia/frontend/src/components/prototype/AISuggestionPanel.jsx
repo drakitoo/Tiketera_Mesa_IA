@@ -1,16 +1,28 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Pencil, ClipboardList } from "lucide-react";
 import { catalogs, priorityDescriptions } from "../../types/models";
+import { readSettings } from "../../services/settings";
 
 export default function AISuggestionPanel({ suggestion, onValidate }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(suggestion);
   const [technician, setTechnician] = useState("Técnico de soporte");
+  const [categories, setCategories] = useState(catalogs.categories);
+  const [configurationError, setConfigurationError] = useState("");
 
   useEffect(() => {
     setDraft(suggestion);
     setEditing(false);
   }, [suggestion]);
+
+  useEffect(() => {
+    try {
+      setCategories(readSettings().categories);
+      setConfigurationError("");
+    } catch (error) {
+      setConfigurationError(error.message || "No se pudieron cargar las categorías configuradas.");
+    }
+  }, []);
 
   const change = (field) => (event) => setDraft((current) => ({ ...current, [field]: event.target.value }));
   const submit = (event) => {
@@ -31,7 +43,7 @@ export default function AISuggestionPanel({ suggestion, onValidate }) {
       {editing ? (
         <form className="suggestion-form" onSubmit={submit}>
           <div className="form-grid">
-            <label>Categoría<select value={draft.category} onChange={change("category")}>{catalogs.categories.map((value) => <option key={value}>{value}</option>)}</select></label>
+            <label>Categoría<select value={draft.category} onChange={change("category")}>{!categories.includes(draft.category) && <option>{draft.category}</option>}{categories.map((value) => <option key={value}>{value}</option>)}</select></label>
             <label>Tipo<select value={draft.type} onChange={change("type")}>{catalogs.types.map((value) => <option key={value}>{value}</option>)}</select></label>
             <label>Sistema afectado<select value={draft.affectedSystem} onChange={change("affectedSystem")}>{catalogs.affectedSystems.map((value) => <option key={value}>{value}</option>)}</select></label>
             <label>Prioridad<select value={draft.priority} onChange={change("priority")}>{catalogs.priorities.map((value) => <option key={value}>{value}</option>)}</select></label>
@@ -53,6 +65,7 @@ export default function AISuggestionPanel({ suggestion, onValidate }) {
           <button type="button" className="button-secondary suggestion-edit" onClick={() => setEditing(true)}><Pencil size={14} /> {suggestion.validated ? "Editar propuesta" : "Editar / Validar por técnico"}</button>
         </>
       )}
+      {configurationError && <p className="inline-error" role="alert">{configurationError}</p>}
       <p className="assistive-notice">La IA solo propone y resume. No ejecuta comandos ni realiza acciones en infraestructura.</p>
     </section>
   );

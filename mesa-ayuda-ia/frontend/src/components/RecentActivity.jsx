@@ -1,10 +1,13 @@
 const statusNames = {
   open: "Abierto",
+  assigned: "Asignado",
   in_progress: "En proceso",
+  waiting_user: "Esperando usuario",
   resolved: "Resuelto",
-  pending: "Pendiente",
+  closed: "Cerrado",
 };
-const priorityNames = { urgent: "P1", high: "P2", medium: "P3", low: "P4" };
+const priorityNames = { urgent: "P1", high: "P2", medium: "P3", low: "P4", P1: "P1", P2: "P2", P3: "P3", P4: "P4" };
+const priorityClasses = { urgent: "priority-urgent", high: "priority-high", medium: "priority-medium", low: "priority-low", P1: "priority-urgent", P2: "priority-high", P3: "priority-medium", P4: "priority-low" };
 
 function formatDate(value) {
   return new Intl.DateTimeFormat("es-ES", {
@@ -35,11 +38,11 @@ export default function RecentActivity({ items }) {
             </thead>
             <tbody>
               {items.map((item) => (
-                <tr key={item.ticket_number}>
+                <tr key={item.ticket_number ?? item.id}>
                   <td><span className="ticket-number">{item.ticket_number}</span></td>
-                  <td><span className="ticket-subject">{item.subject}</span><small className="table-requester">Solicitante no disponible</small></td>
+                  <td><span className="ticket-subject">{item.subject}</span><small className="table-requester">{item.requester || "Solicitante no disponible"}</small></td>
                   <td>{item.category || "—"}</td>
-                  <td><span className={`priority-label priority-${item.priority}`}>{priorityNames[item.priority] || item.priority}</span></td>
+                  <td><span className={`priority-label ${priorityClasses[item.priority] || ""}`}>{priorityNames[item.priority] || item.priority}</span></td>
                   <td><span className={`status-pill status-${item.status}`}><i />{statusNames[item.status] || item.status}</span></td>
                   <td className="date-cell">{item.updated_at ? formatDate(item.updated_at) : "—"}</td>
                 </tr>

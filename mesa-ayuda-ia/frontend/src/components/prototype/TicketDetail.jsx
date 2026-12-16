@@ -2,25 +2,31 @@ import { useEffect, useState } from "react";
 import { MessageSquareText, Save } from "lucide-react";
 import { catalogs } from "../../types/models";
 import AISuggestionPanel from "./AISuggestionPanel";
+import TicketKnowledgeContext from "./TicketKnowledgeContext";
 
 function formatDate(value) {
   return new Intl.DateTimeFormat("es", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 }
 
-export default function TicketDetail({ ticket, onUpdate }) {
+export default function TicketDetail({ ticket, technicians = [], onUpdate }) {
   const [status, setStatus] = useState(ticket.status);
+  const [assignee, setAssignee] = useState(ticket.assignee);
   const [note, setNote] = useState("");
   const [notice, setNotice] = useState("");
 
-  useEffect(() => { setStatus(ticket.status); setNotice(""); }, [ticket.id, ticket.status]);
+  useEffect(() => {
+    setStatus(ticket.status);
+    setAssignee(ticket.assignee);
+    setNotice("");
+  }, [ticket.id, ticket.status, ticket.assignee]);
 
   async function saveUpdate(event) {
     event.preventDefault();
-    if (!note.trim() && status === ticket.status) return;
+    if (!note.trim() && status === ticket.status && assignee === ticket.assignee) return;
     try {
-      await onUpdate(ticket.id, { status, historyMessage: note, author: "Técnico de soporte" });
+      await onUpdate(ticket.id, { status, assignee, historyMessage: note, author: "Técnico de soporte" });
       setNote("");
-      setNotice("Actualización guardada en el historial mock.");
+      setNotice("Actualización guardada en el historial.");
     } catch (error) {
       setNotice(`No se guardó la actualización: ${error.message}`);
     }
@@ -53,14 +59,20 @@ export default function TicketDetail({ ticket, onUpdate }) {
           <div><dt>Actualizado</dt><dd>{formatDate(ticket.updatedAt)}</dd></div>
         </dl>
         <form className="update-form" onSubmit={saveUpdate}>
-          <div className="update-form-heading"><h3>Detalle y actualización · RF-03</h3><span>El cambio queda registrado en el historial</span></div>
+          <div className="update-form-heading"><h3>Estado y seguimiento</h3><span>El cambio queda registrado en el historial</span></div>
           <label>Estado<select value={status} onChange={(event) => setStatus(event.target.value)}>{catalogs.statuses.map((item) => <option key={item}>{item}</option>)}</select></label>
+          <label>Asignado a<select value={assignee} onChange={(event) => setAssignee(event.target.value)}>
+            <option>Sin asignar</option>
+            {assignee !== "Sin asignar" && !technicians.includes(assignee) && <option>{assignee}</option>}
+            {technicians.map((name) => <option key={name}>{name}</option>)}
+          </select></label>
           <label>Nota de seguimiento<textarea rows="2" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Añade un comentario visible en el historial..." /></label>
           <div className="form-actions"><span className="save-notice" role="status">{notice}</span><button type="submit" className="button-primary"><Save size={14} /> Guardar actualización</button></div>
         </form>
       </section>
 
       <AISuggestionPanel key={ticket.id} suggestion={ticket.aiSuggestion} onValidate={validateSuggestion} />
+      <TicketKnowledgeContext ticket={ticket} />
 
       <section className="panel history-panel">
         <div className="panel-heading"><div><h2>Historial del ticket</h2><p>{ticket.history.length} eventos registrados</p></div><MessageSquareText size={17} className="history-icon" /></div>

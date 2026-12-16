@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
 import { ClipboardCheck, Plus, Search, Ticket } from "lucide-react";
+import DataSourceNotice from "../components/DataSourceNotice";
 import TicketDetail from "../components/prototype/TicketDetail";
 import TicketForm from "../components/prototype/TicketForm";
-import DiscoveryChecklist from "../components/prototype/DiscoveryChecklist";
+import FollowUpNotes from "../components/prototype/FollowUpNotes";
 import { catalogs } from "../types/models";
-import { mockTicketsService } from "../services/mock/tickets";
+import { getApiErrorMessage } from "../services/api";
+import { ticketsService } from "../services/tickets";
+import { usersService } from "../services/users";
 
-export default function Prototype() {
+export default function Tickets() {
   const [tickets, setTickets] = useState([]);
+  const [technicians, setTechnicians] = useState([]);
+  const [technicianSource, setTechnicianSource] = useState("local");
+  const [source, setSource] = useState("local");
   const [selectedId, setSelectedId] = useState("");
   const [tab, setTab] = useState("tickets");
   const [showForm, setShowForm] = useState(false);
@@ -15,54 +21,73 @@ export default function Prototype() {
   const [statusFilter, setStatusFilter] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
 
   async function refresh() {
+    setLoading(true);
     try {
-      const result = await mockTicketsService.list();
-      setTickets(result);
-      setSelectedId((current) => result.some((ticket) => ticket.id === current) ? current : result[0]?.id || "");
+      const result = await ticketsService.list();
+      setTickets(result.tickets);
+      setSource(result.source);
+      setSelectedId((current) => result.tickets.some((ticket) => ticket.id === current) ? current : result.tickets[0]?.id || "");
       setError("");
     } catch (loadError) {
-      setError(`No se pudieron leer los datos del prototipo: ${loadError.message}`);
+      setError(`No se pudieron cargar los tickets: ${getApiErrorMessage(loadError)}`);
+    } finally {
+      setLoading(false);
     }
   }
 
-  useEffect(() => { refresh(); }, []);
+  useEffect(() => {
+    refresh();
+    usersService.list().then(({ users, source: userSource }) => {
+      setTechnicianSource(userSource);
+      setTechnicians(users.filter((user) => user.active && (!user.roles.length || user.roles.some((role) => role.toLowerCase().includes("técnico") || role.toLowerCase().includes("admin"))))
+        .map((user) => `${user.firstName} ${user.lastName}`.trim())
+        .filter(Boolean));
+    }).catch((loadError) => {
+      setTechnicians(["Carlos Méndez", "Sofía Torres"]);
+      setError(`No se pudo consultar el directorio de técnicos: ${getApiErrorMessage(loadError)}`);
+    });
+  }, []);
 
   const visibleTickets = useMemo(() => tickets.filter((ticket) => {
-    const text = `${ticket.id} ${ticket.subject} ${ticket.requester}`.toLocaleLowerCase("es");
+    const text = `${ticket.id} ${ticket.subject} ${ticket.requester} ${ticket.email} ${ticket.category} ${ticket.affectedSystem}`.toLocaleLowerCase("es");
     return text.includes(query.toLocaleLowerCase("es")) &&
       (!statusFilter || ticket.status === statusFilter) &&
       (!priorityFilter || ticket.priority === priorityFilter);
   }), [tickets, query, statusFilter, priorityFilter]);
   const selectedTicket = tickets.find((ticket) => ticket.id === selectedId);
+  const dataSource = source === "local" || technicianSource === "local" ? "local" : "api";
 
   async function createTicket(input) {
-    const ticket = await mockTicketsService.create(input);
+    const result = await ticketsService.create(input);
+    setSource(result.source);
     await refresh();
-    setSelectedId(ticket.id);
+    setSelectedId(result.ticket.id);
     setShowForm(false);
   }
 
   async function updateTicket(id, updates) {
     try {
-      await mockTicketsService.update(id, updates);
+      const result = await ticketsService.update(id, updates);
+      setSource(result.source);
       await refresh();
     } catch (updateError) {
-      setError(`No se pudo actualizar el ticket: ${updateError.message}`);
+      setError(`No se pudo actualizar el ticket: ${getApiErrorMessage(updateError)}`);
       throw updateError;
     }
   }
 
   return (
     <div className="prototype-content">
-      <div className="prototype-banner"><span className="prototype-banner-icon"><ClipboardCheck size={18} /></span><div><strong>Modo Levantamiento / Prototipo de Validación · Semana 1</strong><p>Flujo local de demostración. Datos editables guardados en este navegador; no se conecta a FastAPI ni a Ollama.</p></div><span className="mock-badge">MOCK</span></div>
-      <div className="prototype-tabs" role="tablist" aria-label="Vistas del prototipo">
-        <button type="button" role="tab" aria-selected={tab === "tickets"} className={tab === "tickets" ? "active" : ""} onClick={() => setTab("tickets")}><Ticket size={15} /> Tickets · RF-01 / 02 / 03</button>
-        <button type="button" role="tab" aria-selected={tab === "checklist"} className={tab === "checklist" ? "active" : ""} onClick={() => setTab("checklist")}><ClipboardCheck size={15} /> Checklist / Notas · Semana 1</button>
-      </div>
+      <DataSourceNotice source={dataSource} />
       {error && <div className="prototype-error" role="alert">{error}</div>}
-      {tab === "checklist" ? <DiscoveryChecklist /> : (
+      <div className="prototype-tabs" role="tablist" aria-label="Secciones de gestión de tickets">
+        <button type="button" role="tab" aria-selected={tab === "tickets"} className={tab === "tickets" ? "active" : ""} onClick={() => setTab("tickets")}><Ticket size={15} /> Tickets</button>
+        <button type="button" role="tab" aria-selected={tab === "checklist"} className={tab === "checklist" ? "active" : ""} onClick={() => setTab("checklist")}><ClipboardCheck size={15} /> Seguimiento y notas</button>
+      </div>
+      {tab === "checklist" ? <FollowUpNotes /> : (
         <>
           {showForm && <TicketForm onCreate={createTicket} onCancel={() => setShowForm(false)} />}
           <div className="prototype-workspace">
@@ -92,14 +117,14 @@ export default function Prototype() {
                       </tr>
                     ))}</tbody>
                   </table>
-                ) : <p className="empty-prototype">No hay tickets que coincidan con estos filtros.</p>}
+                ) : <p className="empty-prototype">{loading ? "Cargando tickets..." : "No hay tickets que coincidan con estos filtros."}</p>}
               </div>
             </section>
             <div className="ticket-detail-pane">
-              {selectedTicket ? <TicketDetail key={selectedTicket.id} ticket={selectedTicket} onUpdate={updateTicket} /> : <div className="panel empty-detail">Selecciona un ticket para revisar su detalle.</div>}
+              {selectedTicket ? <TicketDetail key={selectedTicket.id} ticket={selectedTicket} technicians={technicians} onUpdate={updateTicket} /> : <div className="panel empty-detail">Selecciona un ticket para revisar su detalle.</div>}
             </div>
           </div>
-          <p className="scope-note">Alcance de esta iteración: portal web de mesa de ayuda. WhatsApp y dashboard avanzado quedan para fases posteriores.</p>
+          <p className="scope-note">Gestiona solicitudes, seguimiento y clasificación desde un solo lugar.</p>
         </>
       )}
     </div>

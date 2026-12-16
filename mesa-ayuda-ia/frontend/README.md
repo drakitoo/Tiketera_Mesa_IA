@@ -1,28 +1,43 @@
-# Frontend — Mesa de Ayuda IA
+# RENAFIPSE — Mesa de Ayuda IA
 
-Dashboard responsive desarrollado con React, Vite, React Router, Axios, Recharts y Lucide.
+Frontend responsive para gestionar solicitudes de soporte, documentar conocimiento y consultar indicadores operativos. Está desarrollado con React, Vite, React Router, Axios, Recharts y Lucide.
 
-## Requisitos
+## Ejecución local
 
-- Node.js 20 o posterior
-
-## Ejecución
-
-Desde esta carpeta:
+Requiere Node.js 20 o posterior. Desde esta carpeta:
 
 ```powershell
 npm install
 npm run dev
 ```
 
-La aplicación se sirve en `http://localhost:5173`. El dashboard consume `GET /api/dashboard/stats` desde `VITE_API_URL` (por defecto `http://localhost:8000`). Copia `.env.example` a `.env` si necesitas cambiar el origen y reinicia Vite.
+La aplicación se sirve en `http://localhost:5173`. En desarrollo, Vite reenvía las rutas de API a `http://localhost:8000` para evitar problemas de CORS. El destino se puede cambiar con `VITE_API_PROXY_TARGET`. Para otros entornos, configura `VITE_API_URL` con el origen de FastAPI.
 
-El botón «Actualizar datos» vuelve a consultar el endpoint. La interfaz incluye estados de carga, error y ausencia de tickets. La navegación incluye **Prototipo Semana 1**, una ruta independiente (`/prototipo`) que se puede recorrer sin backend. Permite crear tickets, buscar y filtrar, actualizar estado y notas, consultar el historial y editar/validar manualmente las sugerencias IA simuladas. Tickets y notas de levantamiento se guardan en `localStorage` del navegador. Si se desea empezar de nuevo, borra las claves `mesa-ayuda-prototipo-tickets-v1` y `mesa-ayuda-levantamiento-notas-v1` desde el almacenamiento local del sitio.
+## Secciones
 
-La pestaña **Checklist / Notas** permite revisar los RF-01, RF-02, RF-03, RF-05, RF-06 y RF-11, los catálogos propuestos y registrar acuerdos de entrevistas para el contrato JSON con el backend. Los modelos y catálogos compartidos están en `src/types/models.js`; el servicio mock (`src/services/mock/tickets.js`) es el límite a sustituir al integrar FastAPI. La IA del prototipo es exclusivamente asistiva: no ejecuta comandos ni realiza acciones de infraestructura.
+| Ruta | Sección |
+| --- | --- |
+| `/dashboard` | Indicadores, distribuciones y actividad reciente |
+| `/tickets` | Creación, filtros, asignación, seguimiento, historial y revisión humana de sugerencias |
+| `/base-conocimientos` | Búsqueda, lectura y edición de artículos |
+| `/usuarios` | Directorio, roles, estado y relación con tickets |
+| `/reportes` | Filtros operativos, cumplimiento de SLA y exportación CSV |
+| `/configuracion` | Catálogos, SLA y estado de FastAPI, PostgreSQL y Ollama |
 
-El dashboard de `/` mantiene su consumo real de `GET /api/dashboard/stats`; la ruta del prototipo no hace llamadas a la API ni a Ollama. Las opciones de navegación aún no implementadas se muestran deshabilitadas.
+`/` redirige al Dashboard y `/prototipo` se conserva como alias de `/tickets` para enlaces anteriores.
 
-El botón de tema de la barra superior alterna entre modo claro y oscuro en todas las rutas. La preferencia se guarda en `localStorage` con la clave `mesa_ayuda_theme`; si no existe, la aplicación inicia en modo claro.
+## Integración y datos locales
 
-Para comprobar la compilación de producción: `npm run build`.
+Los contratos de la interfaz se centralizan en `src/types/models.js` y la comunicación HTTP en `src/services/`. Los servicios usan los endpoints disponibles de usuarios (`GET/POST /users`, roles en `/users/roles`, actualización y activación por ID) y dejan preparados los módulos previstos en `/api/v1` para tickets, dashboard, comentarios, base de conocimientos y reportes. La normalización de tickets acepta tanto el contrato preliminar (`subject`, `requester_name`, `request_type`) como respuestas con `title` y códigos de estado.
+
+Hay una diferencia pendiente de resolver entre documentos: el levantamiento acuerda una categoría como texto y más campos de solicitante, mientras `TICKETS_DESIGN.md` define `title` y `category_id`. La creación frontend sigue el contrato del levantamiento; antes de habilitar persistencia real de tickets, el backend debe confirmar el DTO y cómo obtener los IDs de catálogo.
+
+Cuando un endpoint aún no existe o FastAPI no está disponible, los módulos de tickets, usuarios, conocimiento y reportes usan datos guardados en el navegador. La interfaz indica ese origen; los datos locales no se presentan como sincronizados con PostgreSQL. Las áreas/departamentos de usuarios y la configuración se conservan como metadatos locales porque el contrato actual del backend no incluye esos campos. El módulo de Ollama muestra disponibilidad; las sugerencias continúan requiriendo aprobación humana y no ejecutan acciones en infraestructura.
+
+La interfaz respeta la identidad de RENAFIPSE: azul `#004A98`, amarillo `#FADA00`, Montserrat (400, 500 y 700), isotipo en la barra lateral y logo mayor en el encabezado. El control de tema conserva la preferencia en `localStorage`.
+
+Para comprobar la compilación de producción:
+
+```powershell
+npm run build
+```

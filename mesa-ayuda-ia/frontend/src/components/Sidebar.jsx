@@ -1,51 +1,59 @@
 import {
   BookOpen,
+  ChartNoAxesCombined,
+  ClipboardCheck,
   LayoutDashboard,
   LifeBuoy,
   Settings,
-  Users,
-  ChartNoAxesColumn,
-  ClipboardCheck,
-  Headset,
+  UsersRound,
 } from "lucide-react";
 import { NavLink } from "react-router-dom";
-
-const futureItems = [
-  { label: "Tickets", icon: LifeBuoy },
-  { label: "Base de conocimientos", icon: BookOpen },
-  { label: "Usuarios", icon: Users },
-  { label: "Reportes", icon: ChartNoAxesColumn },
-  { label: "Configuración", icon: Settings },
-];
+import { useLocation } from "react-router-dom";
+import renafipseIsotipo from "../assets/renafipse_isotipo.png";
 
 export default function Sidebar() {
+  const { pathname } = useLocation();
+  const dashboardActive = pathname === "/" || pathname.startsWith("/dashboard");
+  const ticketsActive = pathname.startsWith("/tickets") || pathname.startsWith("/prototipo");
+
   return (
     <aside className="sidebar">
       <div className="brand">
-        <div className="brand-mark"><Headset size={21} strokeWidth={2} /></div>
+        <div className="brand-logo-slot">
+          <img src={renafipseIsotipo} alt="" />
+        </div>
         <div className="brand-copy">
-          <strong>Mesa de Ayuda</strong>
-          <span>SERVICIO Y SOPORTE TI</span>
+          <strong>RENAFIPSE</strong>
+          <span>MESA DE AYUDA IA</span>
         </div>
       </div>
 
       <div className="nav-section-label">ESPACIO DE TRABAJO</div>
       <nav className="side-nav" aria-label="Navegación principal">
-        <NavLink to="/" end className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}>
+        <NavLink to="/dashboard" className={() => `nav-item${dashboardActive ? " active" : ""}`} title="Dashboard">
           <LayoutDashboard size={18} />
           <span>Dashboard</span>
         </NavLink>
-        <NavLink to="/prototipo" className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}>
+        <NavLink to="/tickets" className={() => `nav-item${ticketsActive ? " active" : ""}`} title="Gestión de tickets">
           <ClipboardCheck size={18} />
-          <span>Prototipo Semana 1</span>
+          <span>Gestión de tickets</span>
         </NavLink>
-        {futureItems.map(({ label, icon: Icon }) => (
-          <div className="nav-item disabled" key={label} aria-disabled="true" title="Próximamente">
-            <Icon size={18} />
-            <span>{label}</span>
-            <span className="coming-soon">Próx.</span>
-          </div>
-        ))}
+        <NavLink to="/base-conocimientos" className={({ isActive }) => `nav-item${isActive ? " active" : ""}`} title="Base de conocimientos">
+          <BookOpen size={18} />
+          <span>Base de conocimientos</span>
+        </NavLink>
+        <NavLink to="/usuarios" className={({ isActive }) => `nav-item${isActive ? " active" : ""}`} title="Usuarios">
+          <UsersRound size={18} />
+          <span>Usuarios</span>
+        </NavLink>
+        <NavLink to="/reportes" className={({ isActive }) => `nav-item${isActive ? " active" : ""}`} title="Reportes">
+          <ChartNoAxesCombined size={18} />
+          <span>Reportes</span>
+        </NavLink>
+        <NavLink to="/configuracion" className={({ isActive }) => `nav-item${isActive ? " active" : ""}`} title="Configuración">
+          <Settings size={18} />
+          <span>Configuración</span>
+        </NavLink>
       </nav>
 
       <div className="sidebar-bottom">
