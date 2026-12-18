@@ -3,146 +3,104 @@
 ## Proyecto
 
 **HelpDesk AI - Sistema Inteligente de Mesa de Ayuda**  
-**Inicio:** Diciembre de 2026  
-**Estado documentado:** después de la auditoría RBAC y la ejecución de 18 pruebas automatizadas aprobadas, antes de iniciar Tickets.
+**Periodo documentado:** diciembre de 2026  
+**Estado:** avance hasta el Paso 288, antes de incorporar validaciones de entidades relacionadas en `TicketService`.
+
+> Este registro se basa en los resultados y el código compartidos durante la conversación. No equivale a una auditoría directa del repositorio actual.
 
 ---
 
-## 1. Estado general
+## 1. Resumen ejecutivo
 
-| Componente | Estado |
+El backend cuenta con infraestructura FastAPI/PostgreSQL, autenticación JWT, autorización RBAC y administración básica de usuarios, roles y permisos. La fase de esquema físico del módulo Tickets está completada: seis tablas creadas mediante Alembic, tres catálogos poblados y verificados. Se implementaron consultas y escrituras básicas en `TicketRepository`, la primera operación de creación transaccional en `TicketService` y esquemas Pydantic. Aún faltan las validaciones de entidades relacionadas, las pruebas de integración reales y los endpoints HTTP de Tickets.
+
+| Área | Estado |
 |---|---|
-| FastAPI, PostgreSQL, SQLAlchemy, Alembic | ✅ Base implementada |
-| Tablas RBAC (`users`, `roles`, `permissions`, `user_roles`, `role_permissions`) | ✅ Creadas |
-| Auth JWT básico (`login`, `me`, `health`) | ✅ Funcional |
-| CRUD principal Users | ✅ Funcional |
-| Roles y Permissions: crear/listar | ✅ Funcional |
-| UserRoles y RolePermissions: asignar/retirar | ✅ Funcional |
-| Permisos iniciales | ✅ 21 registrados y asociados a ADMIN |
-| Autorización RBAC de Users | ✅ 14 rutas auditadas |
-| Protección de administrador principal y último ADMIN | ✅ Reglas implementadas y pruebas unitarias |
-| Restricciones de asignación y retirada de ADMIN | ✅ Pruebas unitarias de la capa HTTP |
-| JWT de cuenta desactivada | ✅ Prueba HTTP con rechazo 401 y reactivación |
-| Bloqueo `FOR UPDATE` | ✅ Prueba con dos sesiones; segunda esperó 4,06 s |
-| Suite automatizada | ✅ 18 pruebas aprobadas |
-| Tickets, Dashboard, IA, Knowledge, WhatsApp | ⏳ Pendientes |
+| FastAPI, PostgreSQL, SQLAlchemy 2, Alembic | Implementada |
+| Autenticación JWT (`login`, `me`, `health`) | Funcional según pruebas previas |
+| Users y RBAC | 14 rutas auditadas; 21 permisos |
+| Modelos y tablas de Tickets | 6 tablas creadas |
+| Seeds de Tickets | 17 registros verificados |
+| `TicketRepository` | Consultas y métodos de escritura implementados |
+| `TicketService.create_ticket()` | Implementado; pruebas con mocks aprobadas |
+| Esquemas Pydantic de Tickets | Implementados; 7 pruebas aprobadas |
+| Validaciones de existencia de prioridad/categoría/creador | Pendientes en servicio |
+| Endpoints HTTP de Tickets | Pendientes |
+| Dashboard, IA, Knowledge Base, WhatsApp | Pendientes |
 
-**Alcance:** backend funcional para que otro desarrollador empiece login y administración de usuarios/roles/permisos. No está listo para producción; faltan pruebas integrales y endurecimiento de seguridad.
+## 2. Tecnologías y arquitectura
 
----
-
-## 2. Tecnologías
-
-- Python 3.13.17
-- FastAPI, Swagger/OpenAPI y Uvicorn
-- PostgreSQL
-- SQLAlchemy 2 y Alembic
-- Pydantic
-- Passlib/bcrypt
-- Python-JOSE/JWT HS256 y HTTPBearer
-- pytest 9.2.0
-
-## 3. Arquitectura y archivos trabajados
+- Python 3.13 (en la última ejecución completa compartida: 3.13.17).
+- FastAPI, Uvicorn y OpenAPI/Swagger.
+- PostgreSQL 16+ según el documento de diseño; SQLAlchemy 2.0 y Alembic.
+- Pydantic, JWT/HTTPBearer y pytest.
+- Estructura modular con capas `domain`, `application`, `infrastructure` y `presentation`.
 
 ```text
 backend/
 ├── app/
 │   ├── core/
-│   │   ├── config.py
-│   │   ├── security.py
-│   │   └── permissions.py
 │   ├── database/
-│   │   ├── base.py
-│   │   ├── models.py
-│   │   ├── session.py
-│   │   ├── dependencies.py
-│   │   └── migrations/
-│   ├── modules/
-│   │   ├── auth/
-│   │   │   ├── application/dependencies.py
-│   │   │   └── presentation/router.py
-│   │   ├── users/
-│   │   │   ├── application/
-│   │   │   │   ├── user_service.py
-│   │   │   │   ├── role_service.py
-│   │   │   │   ├── permission_service.py
-│   │   │   │   ├── user_role_service.py
-│   │   │   │   └── role_permission_service.py
-│   │   │   ├── infrastructure/
-│   │   │   │   ├── models.py
-│   │   │   │   └── repository.py
-│   │   │   └── presentation/
-│   │   │       ├── router.py
-│   │   │       └── schemas.py
-│   │   ├── tickets/
-│   │   ├── dashboard/
-│   │   ├── ai/
-│   │   ├── knowledge/
-│   │   └── whatsapp/
-│   └── main.py
+│   │   └── migrations/versions/
+│   └── modules/
+│       ├── auth/
+│       ├── users/
+│       ├── tickets/
+│       │   ├── __init__.py
+│       │   ├── domain/__init__.py
+│       │   ├── application/
+│       │   │   ├── __init__.py
+│       │   │   └── ticket_service.py
+│       │   ├── infrastructure/
+│       │   │   ├── __init__.py
+│       │   │   ├── models.py
+│       │   │   └── repository.py
+│       │   └── presentation/
+│       │       ├── __init__.py
+│       │       └── schemas.py
+│       ├── dashboard/
+│       ├── ai/
+│       ├── knowledge/
+│       └── whatsapp/
 ├── scripts/
-│   ├── seed_permissions.py
-│   ├── seed_admin_permissions.py
-│   ├── audit_rbac.py
-│   ├── test_role_lock.py
-│   └── test_concurrent_role_lock.py
+│   ├── seed_ticket_statuses.py
+│   ├── seed_ticket_priorities.py
+│   └── seed_ticket_categories.py
 └── tests/
+    ├── test_auth_dependencies.py
     ├── test_user_role_service.py
     ├── test_user_service.py
-    ├── test_auth_dependencies.py
-    └── test_privileged_role_assignment.py
+    ├── test_privileged_role_assignment.py
+    ├── test_ticket_service.py
+    └── test_ticket_schemas.py
 ```
 
-Estructura resumida de archivos confirmados o trabajados en el chat; no sustituye un listado real del repositorio. Se mantiene la separación `application` / `infrastructure` / `presentation` y, cuando corresponde, `domain`.
+Estructura resumida a partir de archivos trabajados, no listado exhaustivo del repositorio.
 
-## 4. PostgreSQL y migraciones
+## 3. Auth y RBAC completados previamente
 
-- Base: `helpdesk`; conexión mediante `DATABASE_URL`.
-- `SessionLocal` usa `autocommit=False`, `autoflush=False`.
-- `get_db()` abre y cierra sesiones; ahora incluye `rollback()` explícito en excepciones.
-- Última migración **comprobada en la conversación**: `baf82899b0a0 (head)`.
-- Tablas creadas: `users`, `roles`, `permissions`, `user_roles`, `role_permissions`.
-- Relaciones N:M: Users ↔ Roles y Roles ↔ Permissions.
-- Modelo User: `id`, `first_name`, `last_name`, `email`, `password_hash`, `active`, `created_at`, `updated_at`.
-- Modelo Role: `id`, `name`, `description`, `created_at`, `updated_at`.
-- Modelo Permission: `id`, `code`, `description`, `created_at`, `updated_at`.
+- Tablas: `users`, `roles`, `permissions`, `user_roles`, `role_permissions`.
+- 21 permisos iniciales registrados y asignados al rol `ADMIN`.
+- `get_current_user()` valida JWT, usuario y estado activo; `require_permission()` valida permisos efectivos.
+- Prueba HTTP: JWT de usuario activo aceptado con 200; tras desactivación rechazado con 401 `User account is disabled`; cuenta reactivada después.
+- Protección del administrador principal y de la última asignación `ADMIN` activa.
+- Asignar o retirar `ADMIN` exige `ROLE_UPDATE` y rol `ADMIN` en las comprobaciones añadidas al router.
+- Pruebas de concurrencia con `FOR UPDATE`; una segunda sesión esperó 4,06 segundos en la prueba compartida.
+- Correcciones de rutas duplicadas y permisos faltantes.
+- Última suite completa **efectivamente ejecutada y compartida** para esta fase: `18 passed in 0.69s`.
+- Última auditoría RBAC compartida: `Total endpoints: 14`, `Duplicate routes: []`.
 
-### Catálogo de permisos
+### Endpoints disponibles antes de Tickets
 
-`seed_permissions.py` informó `Created: 20`, `Already existing: 1`; pgAdmin confirmó 21 permisos. `seed_admin_permissions.py` asignó los 21 al rol `ADMIN`.
+**Auth (3):**
 
-```text
-USER_CREATE USER_READ USER_UPDATE USER_DELETE
-ROLE_CREATE ROLE_READ ROLE_UPDATE ROLE_DELETE
-PERMISSION_CREATE PERMISSION_READ PERMISSION_UPDATE PERMISSION_DELETE
-TICKET_CREATE TICKET_READ TICKET_UPDATE TICKET_ASSIGN TICKET_CLOSE
-COMMENT_CREATE COMMENT_READ
-HISTORY_READ DASHBOARD_READ
-```
-
-Administrador inicial: `admin@helpdesk.com` (usuario ID 1), rol `ADMIN` (ID 2), con 21 permisos. La cuenta se verificó activa. **No conservar credenciales de desarrollo en documentación compartida.**
-
-## 5. Auth y autorización
-
-Funciones: `hash_password()`, `verify_password()`, `create_access_token()`, `decode_access_token()`, `get_current_user()`, `require_permission()`.
-
-- `get_current_user()` verifica JWT, `sub`, existencia y estado `active` en PostgreSQL.
-- `require_permission(codigo)` consulta permisos efectivos a través de `user_roles` y `role_permissions` y devuelve 403 si falta el permiso.
-- Sin JWT: 401; con permiso: operación autorizada; con JWT válido sin permiso: 403.
-- Prueba real: JWT de `prueba.admin@example.com` fue aceptado antes de desactivar, rechazado con **401 `User account is disabled`** después y el usuario fue reactivado.
-- No hay evidencia de refresh/logout/revocación de tokens implementados. JWT rechazado por usuario desactivado no equivale a revocación criptográfica.
-
-## 6. Endpoints disponibles
-
-### Auth (3)
-
-| Método | Ruta | Propósito |
+| Método | Ruta | Función |
 |---|---|---|
-| GET | `/auth/health` | Salud del módulo |
-| POST | `/auth/login` | Login con email y password, devuelve JWT |
-| GET | `/auth/me` | Datos del usuario autenticado |
+| GET | `/auth/health` | Salud |
+| POST | `/auth/login` | Inicio de sesión/JWT |
+| GET | `/auth/me` | Usuario autenticado |
 
-### Users/RBAC (14)
+**Users/RBAC (14):**
 
 | Método | Ruta | Permiso |
 |---|---|---|
@@ -161,87 +119,165 @@ Funciones: `hash_password()`, `verify_password()`, `create_access_token()`, `dec
 | POST | `/users/roles/{role_id}/permissions/{permission_id}` | `PERMISSION_UPDATE` |
 | DELETE | `/users/roles/{role_id}/permissions/{permission_id}` | `PERMISSION_UPDATE` |
 
-**Total: 17 endpoints principales (3 + 14).** No incluye rutas auxiliares ni endpoints de Tickets pendientes.
+**Total anterior: 17 endpoints principales.** Aún no se ha implementado un router HTTP de Tickets.
 
-## 7. Reglas y mejoras de seguridad
+## 4. Diseño y base de datos de Tickets
 
-- Se corrigió un `POST /users` duplicado que permitía crear usuarios sin JWT.
-- Se corrigió la falta de RBAC en `PATCH /users/{user_id}/deactivate`.
-- Se corrigió un doble decorador en `DELETE /users/{user_id}/roles/{role_id}`.
-- Se restauró `UserRepository.save()` utilizado por activación/desactivación.
-- No se permite desactivar `admin@helpdesk.com`.
-- No se permite retirar la última asignación ADMIN activa ni desactivar al último administrador activo según reglas de servicio.
-- Asignar o retirar el rol ADMIN requiere `ROLE_UPDATE` y pertenecer al rol `ADMIN` (regla adicional en router).
-- `UserRoleService.assign_role()` y `remove_role()` usan `get_role_for_update()` para coordinar cambios sobre el mismo rol.
-- Se probó SQL `SELECT ... FOR UPDATE` y bloqueo real entre dos sesiones: segunda esperó **4,06 segundos** hasta `ROLLBACK` de la primera.
-- El protocolo concurrente aún debe revisarse de extremo a extremo para operaciones cruzadas y despliegue productivo.
+Se sigue `DATABASE_DESIGN.md` versión 1.0, con `BIGSERIAL`/`BigInteger` para claves, fechas `TIMESTAMPTZ` en UTC y claves foráneas obligatorias donde corresponde.
 
-## 8. Pruebas y auditoría
+| Tabla | Columnas | Estado |
+|---|---:|---|
+| `ticket_statuses` | 3 | Creada y poblada |
+| `ticket_priorities` | 4 | Creada y poblada |
+| `categories` | 3 | Creada y poblada |
+| `tickets` | 13 | Creada y verificada |
+| `ticket_comments` | 5 | Creada y verificada |
+| `ticket_history` | 7 | Creada y verificada |
 
-Última ejecución compartida:
+### Migraciones aplicadas
 
-```text
-python -m pytest tests/ -v
-18 passed in 0.69s
+| Revisión | Descripción |
+|---|---|
+| `baf82899b0a0` | Tablas RBAC |
+| `bee86564a981` | Catálogos de Tickets |
+| `3a42e2fd1c68` | Tabla `tickets` |
+| `053858ed49a8` | Tabla `ticket_comments` |
+| `93faa81a7b8e` | Tabla `ticket_history` |
 
-python -m scripts.audit_rbac
-Total endpoints: 14
-Duplicate routes: []
-```
+**Último `alembic current` confirmado:** `93faa81a7b8e (head)`.
 
-Desglose:
+Se separó manualmente la migración de comentarios porque la primera generación automática había incluido también `ticket_history`. La migración final de historial se generó por separado. Las consultas en pgAdmin confirmaron 13 columnas de `tickets`, 5 de `ticket_comments` y 7 de `ticket_history`.
 
-| Archivo | Pruebas |
+### Seeds verificados en PostgreSQL
+
+| Catálogo | Registros | Valores |
+|---|---:|---|
+| Estados | 6 | `OPEN`, `ASSIGNED`, `IN_PROGRESS`, `WAITING_USER`, `RESOLVED`, `CLOSED` |
+| Prioridades | 4 | `P1` a `P4` (niveles 1 a 4 propuestos y utilizados) |
+| Categorías | 7 | Hardware, Software, Redes, Correo, Accesos, Base de Datos, Otros |
+| **Total** | **17** | Confirmado por consulta SQL |
+
+## 5. Implementación de Tickets
+
+### Modelos SQLAlchemy
+
+En `app/modules/tickets/infrastructure/models.py`:
+
+- `TicketStatus`, `TicketPriority`, `Category`.
+- `Ticket`: código único, título, descripción, estado, prioridad, categoría, creador, asignado opcional, fechas de creación/actualización/resolución/cierre y seis índices explícitos.
+- `TicketComment`: ticket, autor, texto, fecha y dos índices.
+- `TicketHistory`: ticket, autor, acción, valores anterior/nuevo, fecha y tres índices.
+
+### Formato de código elegido
+
+**Decisión confirmada:** `HD-AA-NNNNNN`, por ejemplo `HD-26-000001`.
+
+- `HD`: HelpDesk.
+- `AA`: año UTC de creación con dos dígitos.
+- Numeración global basada en `tickets.id`, sin reinicio anual.
+- `code` es `VARCHAR(20) NOT NULL UNIQUE`.
+- El servicio utiliza un código provisional `TMP-` con UUID parcial antes del primer `flush()`, luego asigna el código definitivo con el ID obtenido.
+- Esta convención facilita la identificación y trazabilidad de tickets; la base de conocimiento y su relación con tickets aún no están implementadas.
+
+### `TicketRepository`
+
+Archivo: `app/modules/tickets/infrastructure/repository.py`.
+
+Consultas implementadas:
+
+- `get_by_id(ticket_id)`
+- `get_by_code(code)`
+- `get_all()`
+- `get_by_creator(user_id)`
+- `get_by_assignee(user_id)`
+
+Escrituras implementadas, con `flush()` y sin `commit()` propio:
+
+- `create(ticket)`
+- `save(ticket)`
+- `create_history(history)`
+
+Métodos de consulta añadidos para validaciones:
+
+- `get_priority_by_id(priority_id)`
+- `get_category_by_id(category_id)`
+- `get_user_by_id(user_id)`
+
+**Última incidencia:** la primera comprobación de estos tres métodos falló con `NameError: name 'TicketPriority' is not defined` porque faltaba importar la clase. Se indicó corregir los imports de `TicketPriority`, `Category` y `User`. El usuario respondió «listo hasta aqui», pero **no compartió una nueva salida del comando de verificación**. Considerar esta corrección como reportada, no comprobada.
+
+### `TicketService`
+
+Archivo: `app/modules/tickets/application/ticket_service.py`.
+
+`create_ticket(title, description, priority_id, category_id, created_by)`:
+
+1. Obtiene fecha UTC.
+2. Busca el estado `OPEN`.
+3. Crea ticket con código temporal y hace `flush()` mediante repositorio.
+4. Genera `HD-AA-NNNNNN` con el ID asignado.
+5. Guarda el cambio y registra `TICKET_CREATED` en `ticket_history`.
+6. Ejecuta un único `db.commit()` y `db.refresh(ticket)`.
+7. Ejecuta `db.rollback()` si ocurre una excepción.
+
+**Aún no valida** existencia de prioridad, categoría, usuario creador ni estado activo del creador. Tampoco hay prueba real de transacción en PostgreSQL.
+
+### Esquemas Pydantic
+
+Archivo: `app/modules/tickets/presentation/schemas.py`.
+
+- `CreateTicketRequest`: `title`, `description`, `priority_id`, `category_id`; longitudes, enteros positivos y eliminación/rechazo de espacios vacíos.
+- `TicketResponse`: 13 campos, con `ConfigDict(from_attributes=True)`.
+- `created_by`, `code` y estado inicial no se reciben desde el cliente; se determinan en backend.
+
+## 6. Pruebas
+
+| Grupo | Pruebas aprobadas |
 |---|---:|
-| `test_user_role_service.py` | 6 |
-| `test_user_service.py` | 4 |
-| `test_auth_dependencies.py` | 4 |
-| `test_privileged_role_assignment.py` | 4 |
-| **Total** | **18** |
+| Auth y RBAC, última suite completa compartida | 18 |
+| `tests/test_ticket_service.py` | 2 |
+| `tests/test_ticket_schemas.py` | 7 |
+| **Suma de pruebas aprobadas en ejecuciones separadas** | **27** |
 
-Auditoría: 14 rutas, cada una con `permission_checker` y código requerido correcto. Las pruebas de endpoints de privilegios usan mocks, por lo que no equivalen a una suite HTTP de integración completa.
+- `test_create_ticket_successfully`: valida código `HD-26-000025`, historial y llamada a `commit()` mediante mocks.
+- `test_create_ticket_rollback_when_history_fails`: valida llamada a `rollback()` y ausencia de `commit()` mediante mocks.
+- Siete pruebas Pydantic: datos válidos, título/descripción vacíos, prioridad/categoría inválidas, título demasiado largo y recorte de espacios.
 
-## 9. Preparación para frontend
+**Pendiente:** ejecutar `python -m pytest tests/ -v` para confirmar que las 27 pruebas siguen pasando juntas. Las pruebas con mocks no demuestran persistencia, integridad ni rollback real en PostgreSQL.
 
-**Ya se puede desarrollar** login, sesión, perfil y pantallas administrativas para usuarios, roles y permisos. **No están disponibles** APIs de Tickets, Dashboard, IA, Knowledge ni WhatsApp.
+## 7. Seguridad y transacciones: pendientes
 
-Recomendaciones para el traspaso:
+- Validar existencia de `priority_id` y `category_id`.
+- Validar existencia y `active=True` del usuario creador.
+- Verificar `OPEN` y el comportamiento ante catálogos ausentes.
+- Implementar autorización RBAC en endpoints de Tickets (`TICKET_CREATE`, `TICKET_READ`, etc.).
+- Definir visibilidad de tickets por rol/propietario y reglas de asignación.
+- Probar creación + historial y rollback con PostgreSQL real.
+- Revisar manejo de errores HTTP y concurrencia.
+- Comprobar límites del formato de código al crecer el ID y la longitud `VARCHAR(20)`.
+- Endurecimiento de seguridad antes de producción; sin refresh/logout de JWT confirmados.
 
-1. Compartir código mediante repositorio privado y un `.env.example` sin secretos.
-2. Ejecutar el backend con su base PostgreSQL y migraciones; no compartir contraseñas ni `SECRET_KEY` real.
-3. Compartir Swagger `/docs` y OpenAPI `/openapi.json` del backend ejecutado para confirmar esquemas y códigos exactos.
-4. Verificar CORS si frontend web y backend usan orígenes distintos; configurar orígenes permitidos explícitos.
-5. Acordar la URL del backend accesible desde el equipo del frontend; `127.0.0.1` solo apunta al propio equipo.
-6. Mantener el frontend desacoplado del módulo Tickets hasta disponer de sus endpoints.
+## 8. Integración con frontend
 
-Consultar el documento complementario `FRONTEND_API_GUIDE.md`.
+Un colega puede continuar con login, perfil, Users y RBAC usando los 17 endpoints previos. Debe verificar contratos exactos en `/docs` y `/openapi.json`, configurar CORS y URL accesible, y utilizar un `.env.example` sin secretos. **No hay endpoints HTTP de Tickets listos para consumir todavía.** Documento de referencia anterior: `FRONTEND_API_GUIDE.md`.
 
-## 10. Pendientes y siguiente sprint
+## 9. Próximo paso exacto
 
-### Antes de producción
+**Retomar en el Paso 288:** comprobar que los imports corregidos de `TicketRepository` permiten cargar los tres métodos de validación.
 
-- Pruebas HTTP de integración para operaciones privilegiadas y casos de error.
-- Política centralizada de autorización privilegiada, no solo en routers.
-- Endurecimiento transaccional ante operaciones administrativas simultáneas.
-- Gestión de excepciones consistente (`401`, `403`, `404`, `409`).
-- Gestión segura de tokens, logout/refresh si se mantienen en el alcance, secretos y CORS.
-- Revisión de cuentas y datos de prueba.
+Desde `backend`:
 
-### Próximo módulo: Tickets
-
-Revisar `DATABASE_DESIGN.md` y luego avanzar por etapas:
-
-```text
-ticket_statuses
-ticket_priorities
-categories
-tickets
-ticket_comments
-ticket_history
+```powershell
+python -c "from app.modules.tickets.infrastructure.repository import TicketRepository; print('Validation methods:', [name for name in ['get_priority_by_id', 'get_category_by_id', 'get_user_by_id'] if callable(getattr(TicketRepository, name, None))])"
 ```
 
-Después: Dashboard, IA, Knowledge Base y WhatsApp.
+Esperado:
+
+```text
+Validation methods: ['get_priority_by_id', 'get_category_by_id', 'get_user_by_id']
+```
+
+**Solo después de confirmarlo**, incorporar las validaciones de prioridad, categoría y usuario activo en `TicketService`, una etapa y una comprobación cada vez. No modificar otros módulos ni adelantar endpoints.
 
 ---
 
-**Resumen:** Base de backend y RBAC operativa, 17 endpoints principales, 21 permisos y 18 pruebas automatizadas aprobadas. El frontend puede comenzar por Auth y administración. El núcleo Tickets permanece pendiente.
+**Resumen de cierre:** esquema de Tickets y seis tablas creadas; 17 registros de catálogos verificados; repositorio y servicio inicial implementados; 27 pruebas aprobadas en ejecuciones separadas; falta confirmar el último ajuste de imports y completar validaciones de negocio, integración real y API de Tickets.

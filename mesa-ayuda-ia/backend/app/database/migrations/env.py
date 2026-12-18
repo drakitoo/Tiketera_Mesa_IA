@@ -7,7 +7,12 @@ from alembic import context
 
 from app.core.config import settings
 from app.database.base import Base
+
+# Registrar modelos existentes
 import app.database.models
+
+# Registrar modelos del módulo Tickets
+import app.modules.tickets.infrastructure.models
 
 # Alembic Config object
 config = context.config
